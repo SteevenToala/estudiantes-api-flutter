@@ -68,10 +68,18 @@ class _EstudiantesPageState extends State<EstudiantesPage> {
 	}
 
 	Future<void> abrirFormulario({Estudiante? estudiante}) async {
+		final existingCedulas = estudiantes
+				.where((x) => estudiante == null || x.id != estudiante.id)
+				.map((x) => x.cedula.trim())
+				.toSet();
+
 		final result = await Navigator.push<Map<String, dynamic>>(
 			context,
 			MaterialPageRoute(
-				builder: (_) => EstudianteForm(estudiante: estudiante),
+				builder: (_) => EstudianteForm(
+					estudiante: estudiante,
+					existingCedulas: existingCedulas,
+				),
 			),
 		);
 
@@ -169,8 +177,13 @@ class _EstudiantesPageState extends State<EstudiantesPage> {
 
 class EstudianteForm extends StatefulWidget {
 	final Estudiante? estudiante;
+	final Set<String> existingCedulas;
 
-	const EstudianteForm({super.key, this.estudiante});
+	const EstudianteForm({
+		super.key,
+		this.estudiante,
+		this.existingCedulas = const {},
+	});
 
 	@override
 	State<EstudianteForm> createState() => _EstudianteFormState();
@@ -265,6 +278,9 @@ class _EstudianteFormState extends State<EstudianteForm> {
 									final value = (v ?? '').trim();
 									if (value.isEmpty) return 'Ingresa una cédula';
 									if (value.length > 10) return 'Máximo 10 caracteres';
+									if (widget.existingCedulas.contains(value)) {
+										return 'La cédula ya existe';
+									}
 									return null;
 								},
 							),
