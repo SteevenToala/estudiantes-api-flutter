@@ -35,6 +35,10 @@ class _EstudiantesPageState extends State<EstudiantesPage> {
 	}
 
 	Future<void> cargarEstudiantes() async {
+		if (mounted) {
+			setState(() => isLoading = true);
+		}
+
 		try {
 			final data = await api.getAll();
 			if (!mounted) return;
@@ -73,23 +77,43 @@ class _EstudiantesPageState extends State<EstudiantesPage> {
 
 		if (result == null) return;
 
+		final cedula = (result['cedula'] as String?)?.trim();
+		final nombres = (result['nombres'] as String?)?.trim();
+		final apellidos = (result['apellidos'] as String?)?.trim();
+		final direccion = (result['direccion'] as String?)?.trim();
+		final fechaNacimiento = result['fechaNacimiento'] is DateTime
+				? result['fechaNacimiento'] as DateTime
+				: null;
+
+		if (cedula == null ||
+				nombres == null ||
+				apellidos == null ||
+				direccion == null ||
+				fechaNacimiento == null) {
+			if (!mounted) return;
+			ScaffoldMessenger.of(context).showSnackBar(
+				const SnackBar(content: Text('Datos inválidos. Intenta nuevamente.')),
+			);
+			return;
+		}
+
 		try {
 			if (estudiante == null) {
 				await api.create(
-					result['cedula'] as String,
-					result['nombres'] as String,
-					result['apellidos'] as String,
-					result['direccion'] as String,
-					result['edad'] as int,
+					cedula,
+					nombres,
+					apellidos,
+					direccion,
+					fechaNacimiento,
 				);
 			} else {
 				final updated = Estudiante(
 					id: estudiante.id,
-					cedula: result['cedula'] as String,
-					nombres: result['nombres'] as String,
-					apellidos: result['apellidos'] as String,
-					direccion: result['direccion'] as String,
-					edad: result['edad'] as int,
+					cedula: cedula,
+					nombres: nombres,
+					apellidos: apellidos,
+					direccion: direccion,
+					fechaNacimiento: fechaNacimiento,
 				);
 				await api.update(updated);
 			}
@@ -128,9 +152,9 @@ class _EstudiantesPageState extends State<EstudiantesPage> {
 										return ListTile(
 											title: Text('${e.nombres} ${e.apellidos}'),
 											subtitle: Text(
-												'Cédula: ${e.cedula} | Edad: ${e.edad}\nDirección: ${e.direccion}',
+													'Cédula: ${e.cedula} | Edad: ${e.edad}\nNacimiento: ${_formatDate(e.fechaNacimiento)}\nDirección: ${e.direccion}',
 											),
-											isThreeLine: true,
+												isThreeLine: true,
 											onTap: () => abrirFormulario(estudiante: e),
 											trailing: IconButton(
 												icon: const Icon(Icons.delete),
@@ -158,7 +182,7 @@ class _EstudianteFormState extends State<EstudianteForm> {
 	final nombresCtrl = TextEditingController();
 	final apellidosCtrl = TextEditingController();
 	final direccionCtrl = TextEditingController();
-	final edadCtrl = TextEditingController();
+	DateTime? fechaNacimiento;
 
 	@override
 	void initState() {
@@ -169,7 +193,7 @@ class _EstudianteFormState extends State<EstudianteForm> {
 			nombresCtrl.text = e.nombres;
 			apellidosCtrl.text = e.apellidos;
 			direccionCtrl.text = e.direccion;
-			edadCtrl.text = e.edad.toString();
+			fechaNacimiento = e.fechaNacimiento;
 		}
 	}
 
@@ -179,7 +203,6 @@ class _EstudianteFormState extends State<EstudianteForm> {
 		nombresCtrl.dispose();
 		apellidosCtrl.dispose();
 		direccionCtrl.dispose();
-		edadCtrl.dispose();
 		super.dispose();
 	}
 
@@ -188,13 +211,37 @@ class _EstudianteFormState extends State<EstudianteForm> {
 			return;
 		}
 
+		if (fechaNacimiento == null) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				const SnackBar(content: Text('Selecciona una fecha de nacimiento válida')),
+			);
+			return;
+		}
+
 		Navigator.pop(context, {
 			'cedula': cedulaCtrl.text.trim(),
 			'nombres': nombresCtrl.text.trim(),
 			'apellidos': apellidosCtrl.text.trim(),
 			'direccion': direccionCtrl.text.trim(),
-			'edad': int.parse(edadCtrl.text.trim()),
+			'fechaNacimiento': fechaNacimiento,
 		});
+	}
+
+	Future<void> seleccionarFechaNacimiento() async {
+		final now = DateTime.now();
+		final initial = fechaNacimiento ?? DateTime(now.year - 18, now.month, now.day);
+		final picked = await showDatePicker(
+			context: context,
+			initialDate: initial,
+			firstDate: DateTime(now.year - 120, 1, 1),
+			lastDate: now,
+		);
+
+		if (picked != null) {
+			setState(() {
+				fechaNacimiento = picked;
+			});
+		}
 	}
 
 	@override
@@ -212,39 +259,64 @@ class _EstudianteFormState extends State<EstudianteForm> {
 						children: [
 							TextFormField(
 								controller: cedulaCtrl,
+								maxLength: 10,
 								decoration: const InputDecoration(labelText: 'Cédula'),
-								validator: (v) =>
-										(v == null || v.trim().isEmpty) ? 'Ingresa una cédula' : null,
-							),
-							TextFormField(
-								controller: nombresCtrl,
-								decoration: const InputDecoration(labelText: 'Nombres'),
-								validator: (v) =>
-										(v == null || v.trim().isEmpty) ? 'Ingresa los nombres' : null,
-							),
-							TextFormField(
-								controller: apellidosCtrl,
-								decoration: const InputDecoration(labelText: 'Apellidos'),
-								validator: (v) =>
-										(v == null || v.trim().isEmpty) ? 'Ingresa los apellidos' : null,
-							),
-							TextFormField(
-								controller: direccionCtrl,
-								decoration: const InputDecoration(labelText: 'Dirección'),
-								validator: (v) =>
-										(v == null || v.trim().isEmpty) ? 'Ingresa una dirección' : null,
-							),
-							TextFormField(
-								controller: edadCtrl,
-								decoration: const InputDecoration(labelText: 'Edad'),
-								keyboardType: TextInputType.number,
 								validator: (v) {
-									final val = int.tryParse((v ?? '').trim());
-									if (val == null) return 'Edad inválida';
-									if (val <= 0) return 'La edad debe ser mayor a 0';
+									final value = (v ?? '').trim();
+									if (value.isEmpty) return 'Ingresa una cédula';
+									if (value.length > 10) return 'Máximo 10 caracteres';
 									return null;
 								},
 							),
+							TextFormField(
+								controller: nombresCtrl,
+								maxLength: 100,
+								decoration: const InputDecoration(labelText: 'Nombres'),
+								validator: (v) {
+									final value = (v ?? '').trim();
+									if (value.isEmpty) return 'Ingresa los nombres';
+									if (value.length > 100) return 'Máximo 100 caracteres';
+									return null;
+								},
+							),
+							TextFormField(
+								controller: apellidosCtrl,
+								maxLength: 100,
+								decoration: const InputDecoration(labelText: 'Apellidos'),
+								validator: (v) {
+									final value = (v ?? '').trim();
+									if (value.isEmpty) return 'Ingresa los apellidos';
+									if (value.length > 100) return 'Máximo 100 caracteres';
+									return null;
+								},
+							),
+							TextFormField(
+								controller: direccionCtrl,
+								maxLength: 100,
+								decoration: const InputDecoration(labelText: 'Dirección'),
+								validator: (v) {
+									final value = (v ?? '').trim();
+									if (value.isEmpty) return 'Ingresa una dirección';
+									if (value.length > 100) return 'Máximo 100 caracteres';
+									return null;
+								},
+							),
+							ListTile(
+								contentPadding: EdgeInsets.zero,
+								title: const Text('Fecha de nacimiento'),
+								subtitle: Text(
+									fechaNacimiento == null
+										? 'No seleccionada'
+										: _formatDate(fechaNacimiento!),
+								),
+								trailing: const Icon(Icons.calendar_today),
+								onTap: seleccionarFechaNacimiento,
+							),
+							if (fechaNacimiento != null)
+								Padding(
+									padding: const EdgeInsets.only(bottom: 8),
+									child: Text('Edad calculada: ${_calcularEdad(fechaNacimiento!)} años'),
+								),
 							const SizedBox(height: 20),
 							ElevatedButton(
 								onPressed: guardar,
@@ -256,4 +328,21 @@ class _EstudianteFormState extends State<EstudianteForm> {
 			),
 		);
 	}
+}
+
+String _formatDate(DateTime date) {
+	final d = date.day.toString().padLeft(2, '0');
+	final m = date.month.toString().padLeft(2, '0');
+	final y = date.year.toString();
+	return '$d/$m/$y';
+}
+
+int _calcularEdad(DateTime fechaNacimiento) {
+	final hoy = DateTime.now();
+	int years = hoy.year - fechaNacimiento.year;
+	final cumpleEsteAnio = DateTime(hoy.year, fechaNacimiento.month, fechaNacimiento.day);
+	if (hoy.isBefore(cumpleEsteAnio)) {
+		years--;
+	}
+	return years < 0 ? 0 : years;
 }
