@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/estudiante.dart';
 class ApiService {
  static const String baseUrl =
-"https://localhost:7112/api/estudiantes";
+ "http://100.84.116.14:5197/api/estudiantes";
 
 
 Future<List<Estudiante>> getAll() async {
