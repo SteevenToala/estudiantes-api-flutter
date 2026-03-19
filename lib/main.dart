@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'models/estudiante.dart';
 import 'services/api_service.dart';
 
@@ -268,16 +269,26 @@ class _EstudianteFormState extends State<EstudianteForm> {
 				padding: const EdgeInsets.all(16),
 				child: Form(
 					key: _formKey,
+					autovalidateMode: AutovalidateMode.onUserInteraction,
 					child: ListView(
 						children: [
 							TextFormField(
 								controller: cedulaCtrl,
 								maxLength: 10,
+								keyboardType: TextInputType.number,
+								inputFormatters: [
+									FilteringTextInputFormatter.digitsOnly,
+									LengthLimitingTextInputFormatter(10),
+								],
 								decoration: const InputDecoration(labelText: 'Cédula'),
+								onChanged: (_) => _formKey.currentState?.validate(),
 								validator: (v) {
 									final value = (v ?? '').trim();
 									if (value.isEmpty) return 'Ingresa una cédula';
-									if (value.length > 10) return 'Máximo 10 caracteres';
+									if (value.length != 10) return 'La cédula debe tener 10 dígitos';
+									if (!_esCedulaEcuatorianaValida(value)) {
+										return 'La cédula no es válida';
+									}
 									if (widget.existingCedulas.contains(value)) {
 										return 'La cédula ya existe';
 									}
@@ -361,4 +372,33 @@ int _calcularEdad(DateTime fechaNacimiento) {
 		years--;
 	}
 	return years < 0 ? 0 : years;
+}
+
+bool _esCedulaEcuatorianaValida(String cedula) {
+	if (cedula.length != 10 || !RegExp(r'^\d{10}$').hasMatch(cedula)) {
+		return false;
+	}
+
+	final provincia = int.parse(cedula.substring(0, 2));
+	final tercerDigito = int.parse(cedula[2]);
+	if (provincia < 1 || provincia > 24) {
+		return false;
+	}
+	if (tercerDigito >= 6) {
+		return false;
+	}
+
+	int suma = 0;
+	for (int i = 0; i < 9; i++) {
+		int valor = int.parse(cedula[i]);
+		if (i.isEven) {
+			valor *= 2;
+			if (valor > 9) valor -= 9;
+		}
+		suma += valor;
+	}
+
+	final digitoVerificadorCalculado = (10 - (suma % 10)) % 10;
+	final digitoVerificador = int.parse(cedula[9]);
+	return digitoVerificadorCalculado == digitoVerificador;
 }
